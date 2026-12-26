@@ -95,70 +95,125 @@ body {
 <script>
 (function () {
   "use strict";
-  if (window.__taixuViewportV123) return;
-  window.__taixuViewportV123 = true;
+  if (window.__taixuViewportV123R1) return;
+  window.__taixuViewportV123R1 = true;
   const doc = document;
   const root = doc.documentElement;
   function meta(name, content) {
-    let el = doc.querySelector('meta[name="' + name + '"]');
-    if (!el) { el = doc.createElement("meta"); el.name = name; doc.head.appendChild(el); }
-    el.content = content;
+    let node = doc.querySelector('meta[name="' + name + '"]');
+    if (!node) { node = doc.createElement("meta"); node.name = name; doc.head.appendChild(node); }
+    node.content = content;
   }
-  meta("viewport", "width=device-width, initial-scale=1, viewport-fit=contain");
+  // Cover lets us apply each physical safe-area inset exactly once.
+  meta("viewport", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
   meta("apple-mobile-web-app-capable", "yes");
   meta("apple-mobile-web-app-status-bar-style", "default");
-  const style = doc.createElement("style");
-  style.textContent = [
+  const css = doc.createElement("style");
+  css.textContent = [
     "html,body{margin:0!important;padding:0!important;border:0!important;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;background:#142321;}",
-    "@supports(height:100dvh){html,body{height:100dvh;}}",
-    "html,body{height:var(--taixu-view-height,100%);}",
-    "canvas#canvas{display:block;margin:0!important;max-width:100%;max-height:100%;outline:none;touch-action:none;}",
-    "body{-webkit-tap-highlight-color:transparent;}"
+    "body{position:fixed!important;inset:0!important;-webkit-tap-highlight-color:transparent;}",
+    "#canvas,#status{position:fixed!important;inset:auto!important;left:var(--taixu-x,0px)!important;top:var(--taixu-y,0px)!important;width:var(--taixu-w,100vw)!important;height:var(--taixu-h,100vh)!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-sizing:border-box!important;}",
+    "#canvas{display:block!important;outline:none;touch-action:none;}",
+    "@supports(height:100dvh){#canvas,#status{height:var(--taixu-h,100dvh)!important;}}",
+    "#taixu-safe-probe{position:fixed;inset:0;visibility:hidden;pointer-events:none;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);}"
   ].join("\n");
-  doc.head.appendChild(style);
-  let queued = false, requestEvent = false, lastHeight = 0, lastWidth = 0;
+  doc.head.appendChild(css);
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform)) ||
+    (navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches);
+  let probe = null, queued = false, lastRect = "", observer = null;
+  let settleTimers = [];
+  function ensureProbe() {
+    if (probe && probe.isConnected) return;
+    if (!doc.body) return;
+    probe = doc.createElement("div");
+    probe.id = "taixu-safe-probe";
+    probe.setAttribute("aria-hidden", "true");
+    doc.body.appendChild(probe);
+  }
   function nativeInputActive() {
     const el = doc.activeElement;
-    return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+    return !!(mobile && el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable));
   }
-  function resize(sendResize) {
-    requestEvent = requestEvent || sendResize;
+  function positive(value, fallback) {
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  }
+  function safeInset(style, name) {
+    const value = style ? parseFloat(style[name]) : 0;
+    return Number.isFinite(value) ? Math.max(0,value) : 0;
+  }
+  function fit() {
+    const canvas = doc.getElementById("canvas");
+    if (!canvas) return;
+    if (observer) { observer.disconnect(); observer = null; }
+    // Keyboard opening must not continually resize the game or interrupt text entry.
+    if (nativeInputActive()) return;
+    ensureProbe();
+    const layoutW = positive(window.innerWidth,root.clientWidth);
+    const layoutH = positive(window.innerHeight,root.clientHeight);
+    if (!(layoutW > 0 && layoutH > 0)) return;
+    const vv = window.visualViewport;
+    const normal = vv && Number.isFinite(vv.scale) && Math.abs(vv.scale-1)<0.05;
+    const viewW = normal ? positive(vv.width,layoutW) : layoutW;
+    const viewH = normal ? positive(vv.height,layoutH) : layoutH;
+    const viewX = normal && Number.isFinite(vv.offsetLeft) ? Math.max(0,vv.offsetLeft) : 0;
+    const viewY = normal && Number.isFinite(vv.offsetTop) ? Math.max(0,vv.offsetTop) : 0;
+    const safe = probe ? getComputedStyle(probe) : null;
+    // Intersect the visible browser area with the safe rectangle, rather than subtracting the same padding twice.
+    const x = Math.ceil(Math.max(viewX,safeInset(safe,"paddingLeft")));
+    const y = Math.ceil(Math.max(viewY,safeInset(safe,"paddingTop")));
+    const right = Math.floor(Math.min(viewX+viewW,layoutW-safeInset(safe,"paddingRight")));
+    const bottom = Math.floor(Math.min(viewY+viewH,layoutH-safeInset(safe,"paddingBottom")));
+    const width = right-x;
+    const height = bottom-y;
+    // Ignore momentary invalid sizes reported during rotation.
+    if (width < 64 || height < 64) return;
+    const key = [x,y,width,height].join(",");
+    if (key !== lastRect) {
+      root.style.setProperty("--taixu-x",x+"px");
+      root.style.setProperty("--taixu-y",y+"px");
+      root.style.setProperty("--taixu-w",width+"px");
+      root.style.setProperty("--taixu-h",height+"px");
+      lastRect = key;
+    }
+    // Canvas Resize Policy=None: own CSS size AND backing buffer together.
+    // Limit mobile Retina rendering to 1.5x display pixels to reduce GPU load.
+    const dpr = Math.min(positive(window.devicePixelRatio,1),mobile ? 1.5 : 2);
+    const bw = Math.max(1,Math.round(width*dpr));
+    const bh = Math.max(1,Math.round(height*dpr));
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+  }
+  function schedule() {
     if (queued) return;
     queued = true;
-    window.requestAnimationFrame(function () {
-      queued = false;
-      const shouldNotify = requestEvent;
-      requestEvent = false;
-      // Keep the game viewport stable while the native mobile text editor/keyboard is open.
-      if (nativeInputActive()) return;
-      const vv = window.visualViewport;
-      const normalScale = vv && Math.abs(vv.scale - 1) < 0.02;
-      const height = Math.round(normalScale ? vv.height : window.innerHeight);
-      const width = Math.round(normalScale ? vv.width : window.innerWidth);
-      if (height <= 0 || width <= 0) return;
-      const changed = height !== lastHeight || width !== lastWidth;
-      if (changed) {
-        root.style.setProperty("--taixu-view-height", height + "px");
-        lastHeight = height;
-        lastWidth = width;
-      }
-      // Godot's Adaptive canvas policy owns the actual canvas drawing buffer.
-      if (shouldNotify || changed) window.dispatchEvent(new Event("resize"));
-    });
+    requestAnimationFrame(function () { queued = false; fit(); });
   }
-  const settle = function () {
-    resize(true);
-    window.setTimeout(function () { resize(true); }, 250);
-    window.setTimeout(function () { resize(true); }, 700);
-  };
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { resize(false); });
-  window.addEventListener("resize", function () { resize(false); });
-  window.addEventListener("orientationchange", settle);
-  window.addEventListener("pageshow", settle);
-  doc.addEventListener("focusout", function () { window.setTimeout(settle, 100); });
-  doc.addEventListener("visibilitychange", function () { if (!doc.hidden) settle(); });
-  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", settle, {once:true});
-  else settle();
+  function settle() {
+    schedule();
+    for (const timer of settleTimers) clearTimeout(timer);
+    settleTimers = [150,400,850].map(delay => setTimeout(schedule,delay));
+  }
+  // Set the initial buffer as soon as the parser creates the canvas, before game startup.
+  if (doc.getElementById("canvas")) fit();
+  else {
+    observer = new MutationObserver(function () {
+      if (doc.getElementById("canvas")) fit();
+    });
+    observer.observe(root,{childList:true,subtree:true});
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize",schedule,{passive:true});
+    window.visualViewport.addEventListener("scroll",schedule,{passive:true});
+  }
+  window.addEventListener("resize",schedule,{passive:true});
+  window.addEventListener("orientationchange",settle,{passive:true});
+  window.addEventListener("pageshow",settle);
+  doc.addEventListener("fullscreenchange",settle);
+  doc.addEventListener("focusout",settle);
+  doc.addEventListener("visibilitychange",function () { if (!doc.hidden) settle(); });
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded",function () { fit(); settle(); },{once:true});
+  else { fit(); settle(); }
 })();
 </script>
 	</head>
@@ -179,7 +234,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":64361704,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":64372728,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
