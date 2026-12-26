@@ -92,7 +92,75 @@ body {
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
+<script>
+(function () {
+  "use strict";
+  if (window.__taixuViewportV123) return;
+  window.__taixuViewportV123 = true;
+  const doc = document;
+  const root = doc.documentElement;
+  function meta(name, content) {
+    let el = doc.querySelector('meta[name="' + name + '"]');
+    if (!el) { el = doc.createElement("meta"); el.name = name; doc.head.appendChild(el); }
+    el.content = content;
+  }
+  meta("viewport", "width=device-width, initial-scale=1, viewport-fit=contain");
+  meta("apple-mobile-web-app-capable", "yes");
+  meta("apple-mobile-web-app-status-bar-style", "default");
+  const style = doc.createElement("style");
+  style.textContent = [
+    "html,body{margin:0!important;padding:0!important;border:0!important;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;background:#142321;}",
+    "@supports(height:100dvh){html,body{height:100dvh;}}",
+    "html,body{height:var(--taixu-view-height,100%);}",
+    "canvas#canvas{display:block;margin:0!important;max-width:100%;max-height:100%;outline:none;touch-action:none;}",
+    "body{-webkit-tap-highlight-color:transparent;}"
+  ].join("\n");
+  doc.head.appendChild(style);
+  let queued = false, requestEvent = false, lastHeight = 0, lastWidth = 0;
+  function nativeInputActive() {
+    const el = doc.activeElement;
+    return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+  }
+  function resize(sendResize) {
+    requestEvent = requestEvent || sendResize;
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(function () {
+      queued = false;
+      const shouldNotify = requestEvent;
+      requestEvent = false;
+      // Keep the game viewport stable while the native mobile text editor/keyboard is open.
+      if (nativeInputActive()) return;
+      const vv = window.visualViewport;
+      const normalScale = vv && Math.abs(vv.scale - 1) < 0.02;
+      const height = Math.round(normalScale ? vv.height : window.innerHeight);
+      const width = Math.round(normalScale ? vv.width : window.innerWidth);
+      if (height <= 0 || width <= 0) return;
+      const changed = height !== lastHeight || width !== lastWidth;
+      if (changed) {
+        root.style.setProperty("--taixu-view-height", height + "px");
+        lastHeight = height;
+        lastWidth = width;
+      }
+      // Godot's Adaptive canvas policy owns the actual canvas drawing buffer.
+      if (shouldNotify || changed) window.dispatchEvent(new Event("resize"));
+    });
+  }
+  const settle = function () {
+    resize(true);
+    window.setTimeout(function () { resize(true); }, 250);
+    window.setTimeout(function () { resize(true); }, 700);
+  };
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { resize(false); });
+  window.addEventListener("resize", function () { resize(false); });
+  window.addEventListener("orientationchange", settle);
+  window.addEventListener("pageshow", settle);
+  doc.addEventListener("focusout", function () { window.setTimeout(settle, 100); });
+  doc.addEventListener("visibilitychange", function () { if (!doc.hidden) settle(); });
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", settle, {once:true});
+  else settle();
+})();
+</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -111,7 +179,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":64355560,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":64359832,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
