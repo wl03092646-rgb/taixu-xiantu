@@ -1,0 +1,63 @@
+name: Taixu Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: taixu-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Assemble and verify exported game
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, shutil
+          root = pathlib.Path('.')
+          parts = root / 'index.pck.parts'
+          out = pathlib.Path('_taixu_site')
+          out.mkdir()
+          meta = json.loads((parts / 'manifest.json').read_text(encoding='utf-8-sig'))
+          count = int(meta['count'])
+          assert count > 0
+          assert {p.name for p in parts.glob('part-*')} == {f'part-{i:04d}' for i in range(count)}
+          digest = hashlib.sha256()
+          size = 0
+          with (out / 'index.pck').open('wb') as target:
+              for i in range(count):
+                  p = parts / f'part-{i:04d}'
+                  assert 0 < p.stat().st_size <= 64 * 1024 * 1024
+                  with p.open('rb') as src:
+                      for block in iter(lambda: src.read(1024 * 1024), b''):
+                          target.write(block)
+                          digest.update(block)
+                          size += len(block)
+          assert size == meta['size'], 'PCK size mismatch'
+          assert digest.hexdigest() == meta['sha256'].lower(), 'PCK SHA-256 mismatch'
+          # Publish Godot's exported files and existing password-reset page, not the tool or split parts.
+          for p in root.iterdir():
+              if p.is_file() and (p.name.startswith('index.') or p.name in {'reset-password.html','CNAME','robots.txt','favicon.ico'}) and p.name != 'index.pck':
+                  shutil.copy2(p, out / p.name)
+          for name in ('index.html', 'index.js', 'index.wasm', 'index.pck'):
+              assert (out / name).is_file(), f'Missing required export: {name}'
+          total = sum(p.stat().st_size for p in out.iterdir())
+          assert total < 1_000_000_000, 'Site exceeds 1 GB limit'
+          print(f'Verified PCK: {size:,} bytes; site: {total:,} bytes')
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _taixu_site
+      - name: Publish game
+        id: deployment
+        uses: actions/deploy-pages@v4
