@@ -19,41 +19,125 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
-      - name: Assemble and verify exported game
+      - name: Verify and publish split game files
         shell: bash
         run: |
           python3 - <<'PY'
-          import hashlib, json, pathlib, shutil
+          import hashlib, json, pathlib, re, shutil
           root = pathlib.Path('.')
           parts = root / 'index.pck.parts'
           out = pathlib.Path('_taixu_site')
           out.mkdir()
           meta = json.loads((parts / 'manifest.json').read_text(encoding='utf-8-sig'))
           count = int(meta['count'])
-          assert count > 0
+          assert 0 < count <= 20
           assert {p.name for p in parts.glob('part-*')} == {f'part-{i:04d}' for i in range(count)}
           digest = hashlib.sha256()
           size = 0
-          with (out / 'index.pck').open('wb') as target:
-              for i in range(count):
-                  p = parts / f'part-{i:04d}'
-                  assert 0 < p.stat().st_size <= 64 * 1024 * 1024
-                  with p.open('rb') as src:
-                      for block in iter(lambda: src.read(1024 * 1024), b''):
-                          target.write(block)
-                          digest.update(block)
-                          size += len(block)
+          part_sizes = []
+          for i in range(count):
+              p = parts / f'part-{i:04d}'
+              pl = p.stat().st_size
+              assert 0 < pl <= 64 * 1024 * 1024
+              part_sizes.append(pl)
+              with p.open('rb') as src:
+                  for block in iter(lambda: src.read(1024 * 1024), b''):
+                      digest.update(block)
+                      size += len(block)
           assert size == meta['size'], 'PCK size mismatch'
-          assert digest.hexdigest() == meta['sha256'].lower(), 'PCK SHA-256 mismatch'
-          # Publish Godot's exported files and existing password-reset page, not the tool or split parts.
+          version = digest.hexdigest()
+          assert version == meta['sha256'].lower(), 'PCK SHA-256 mismatch'
+          part_path = 'index.pck.parts/' + version + '/'
+          dest = out / part_path
+          dest.mkdir(parents=True)
+          for i in range(count):
+              shutil.copy2(parts / f'part-{i:04d}', dest / f'part-{i:04d}')
           for p in root.iterdir():
               if p.is_file() and (p.name.startswith('index.') or p.name in {'reset-password.html','CNAME','robots.txt','favicon.ico'}) and p.name != 'index.pck':
                   shutil.copy2(p, out / p.name)
-          for name in ('index.html', 'index.js', 'index.wasm', 'index.pck'):
+          for name in ('index.html','index.js','index.wasm'):
               assert (out / name).is_file(), f'Missing required export: {name}'
-          total = sum(p.stat().st_size for p in out.iterdir())
+          # The normal Godot startup performs a fetch for index.pck. Intercept only that
+          # same-origin URL and stream the verified parts as one synthetic HTTP response.
+          html_file = out / 'index.html'
+          html = html_file.read_text(encoding='utf-8-sig')
+          config = json.dumps({'path':part_path,'size':size,'sizes':part_sizes},separators=(',',':'))
+          js = r"""
+          (() => {
+            'use strict';
+            const cfg = __CFG__;
+            const originalFetch = window.fetch.bind(window);
+            const base = new URL('.', document.baseURI);
+            const target = new URL('index.pck', base);
+            const partBase = new URL(cfg.path, base);
+            window.fetch = function(input, init) {
+              const req = input instanceof Request ? input : null;
+              const url = new URL(req ? req.url : String(input), document.baseURI);
+              const method = String((init && init.method) || (req && req.method) || 'GET').toUpperCase();
+              if (url.origin !== target.origin || url.pathname !== target.pathname || method !== 'GET') {
+                return originalFetch(input, init);
+              }
+              const signal = (init && init.signal) || (req && req.signal) || undefined;
+              let index = 0, reader = null, received = 0, partReceived = 0, cancelled = false;
+              const stream = new ReadableStream({
+                async pull(controller) {
+                  if (cancelled) return;
+                  try {
+                    for (;;) {
+                      if (!reader) {
+                        if (index >= cfg.sizes.length) {
+                          if (received !== cfg.size) throw new Error('Game package size mismatch.');
+                          controller.close();
+                          return;
+                        }
+                        const partUrl = new URL('part-' + String(index).padStart(4, '0'), partBase);
+                        const response = await originalFetch(partUrl.href, {credentials: 'same-origin', signal});
+                        if (!response.ok || !response.body) throw new Error('Game package part ' + (index+1) + ' failed: HTTP ' + response.status);
+                        if (cancelled) { await response.body.cancel(); return; }
+                        reader = response.body.getReader();
+                        partReceived = 0;
+                      }
+                      const chunk = await reader.read();
+                      if (cancelled) return;
+                      if (chunk.done) {
+                        reader.releaseLock(); reader = null;
+                        if (partReceived !== cfg.sizes[index]) throw new Error('Game package part size mismatch: ' + (index+1));
+                        index++;
+                        continue;
+                      }
+                      partReceived += chunk.value.byteLength;
+                      received += chunk.value.byteLength;
+                      if (partReceived > cfg.sizes[index] || received > cfg.size) throw new Error('Game package contains unexpected bytes.');
+                      controller.enqueue(chunk.value);
+                      return;
+                    }
+                  } catch (error) {
+                    if (reader) { try { await reader.cancel(error); } catch (_) {} reader = null; }
+                    if (!cancelled) controller.error(error);
+                  }
+                },
+                async cancel(reason) {
+                  cancelled = true;
+                  if (reader) { try { await reader.cancel(reason); } catch (_) {} reader = null; }
+                }
+              });
+              return Promise.resolve(new Response(stream, {
+                status:200,
+                headers:{'Content-Type':'application/octet-stream','Content-Length':String(cfg.size)}
+              }));
+            };
+          })();
+          """.replace('__CFG__', config)
+          pattern = r"""<script\b[^>]*\bsrc\s*=\s*["'](?:\./)?index\.js(?:\?[^"']*)?["'][^>]*>"""
+          match = re.search(pattern, html, re.I)
+          assert match, 'Cannot find Godot index.js script in index.html'
+          html = html[:match.start()] + '<script>\n' + js + '\n</script>\n' + html[match.start():]
+          html_file.write_text(html,encoding='utf-8')
+          files = [p for p in out.rglob('*') if p.is_file()]
+          total = sum(p.stat().st_size for p in files)
           assert total < 1_000_000_000, 'Site exceeds 1 GB limit'
-          print(f'Verified PCK: {size:,} bytes; site: {total:,} bytes')
+          assert all(p.stat().st_size < 100*1024*1024 for p in files), 'A published file exceeds 100 MiB'
+          print(f'Verified {count} split parts: {size:,} bytes; published site: {total:,} bytes; no combined PCK')
           PY
       - uses: actions/upload-pages-artifact@v4
         with:
