@@ -216,7 +216,79 @@ body {
   else { fit(); settle(); }
 })();
 </script>
-	</head>
+	<!-- TAIXU_LOADING_START -->
+<style>
+/* Only the initial Godot overlay is affected. Keep the existing loading bar. */
+#status {
+    background-image: linear-gradient(to bottom, transparent 55%, rgba(10, 12, 15, .72) 100%), url("index.loading.png") !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+}
+#status-splash {
+    display: none !important;
+}
+#status-progress {
+    bottom: max(10%, calc(env(safe-area-inset-bottom, 0px) + 35px)) !important;
+    z-index: 1;
+}
+#taixu-loading-count {
+    position: absolute;
+    bottom: max(calc(10% - 29px), calc(env(safe-area-inset-bottom, 0px) + 6px));
+    left: 0;
+    right: 0;
+    display: none;
+    text-align: center;
+    color: #fff;
+    font: 500 clamp(13px, 2.2vw, 17px)/1.25 "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    text-shadow: 0 2px 5px #000, 0 1px 2px #000;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    z-index: 1;
+}
+</style>
+<script id="taixu-loading-readout">
+(function () {
+    "use strict";
+    function install() {
+        const overlay = document.getElementById("status");
+        const progress = document.getElementById("status-progress");
+        if (!overlay || !progress || document.getElementById("taixu-loading-count")) return;
+        const label = document.createElement("div");
+        label.id = "taixu-loading-count";
+        label.textContent = "資料讀取中 (0/1000)";
+        progress.insertAdjacentElement("afterend", label);
+        let displayed = 0;
+        function update() {
+            // Reflect the original engine's progress, not a synthetic timer.
+            // A total of 1000 represents 100.0% of bytes reported by the engine.
+            const currentAttr = progress.getAttribute("value");
+            const totalAttr = progress.getAttribute("max");
+            if (currentAttr !== null && totalAttr !== null) {
+                const current = Number(currentAttr);
+                const total = Number(totalAttr);
+                if (Number.isFinite(current) && Number.isFinite(total) && total > 0 && current >= 0) {
+                    displayed = Math.max(0, Math.min(1000, Math.floor(current / total * 1000)));
+                }
+            }
+            const text = "資料讀取中 (" + displayed + "/1000)";
+            if (label.textContent !== text) label.textContent = text;
+            const visible = getComputedStyle(progress).display !== "none";
+            label.style.display = visible ? "block" : "none";
+        }
+        const observer = new MutationObserver(update);
+        observer.observe(progress, { attributes: true, attributeFilter: ["value", "max", "style", "class", "hidden"] });
+        update();
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", install, { once: true });
+    } else {
+        install();
+    }
+})();
+</script>
+<!-- TAIXU_LOADING_END -->
+</head>
 	<body>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
