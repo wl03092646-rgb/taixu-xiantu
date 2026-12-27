@@ -2,7 +2,7 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 		<title>太虛仙途 Web 公開版 V1.0</title>
 		<style>
 html, body, #canvas {
@@ -95,8 +95,8 @@ body {
 <script>
 (function () {
   "use strict";
-  if (window.__taixuViewportV123R1) return;
-  window.__taixuViewportV123R1 = true;
+  if (window.__taixuViewportR52) return;
+  window.__taixuViewportR52 = true;
   const doc = document;
   const root = doc.documentElement;
   function meta(name, content) {
@@ -104,17 +104,20 @@ body {
     if (!node) { node = doc.createElement("meta"); node.name = name; doc.head.appendChild(node); }
     node.content = content;
   }
-  // Cover lets us apply each physical safe-area inset exactly once.
+  // The canvas covers the visible screen. Godot receives independent UI insets.
   meta("viewport", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
   meta("apple-mobile-web-app-capable", "yes");
-  meta("apple-mobile-web-app-status-bar-style", "default");
+  meta("apple-mobile-web-app-status-bar-style", "black-translucent");
+  meta("theme-color", "#151515");
   const css = doc.createElement("style");
   css.textContent = [
-    "html,body{margin:0!important;padding:0!important;border:0!important;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;background:#142321;}",
+    "html,body{margin:0!important;padding:0!important;border:0!important;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;background:#151515;}",
     "body{position:fixed!important;inset:0!important;-webkit-tap-highlight-color:transparent;}",
-    "#canvas,#status{position:fixed!important;inset:auto!important;left:var(--taixu-x,0px)!important;top:var(--taixu-y,0px)!important;width:var(--taixu-w,100vw)!important;height:var(--taixu-h,100vh)!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-sizing:border-box!important;}",
+    "#canvas{position:fixed!important;inset:auto!important;left:var(--taixu-x,0px)!important;top:var(--taixu-y,0px)!important;width:var(--taixu-w,100vw)!important;height:var(--taixu-h,100vh)!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-sizing:border-box!important;}",
     "#canvas{display:block!important;outline:none;touch-action:none;}",
-    "@supports(height:100dvh){#canvas,#status{height:var(--taixu-h,100dvh)!important;}}",
+    "@supports(height:100dvh){#canvas{height:var(--taixu-h,100dvh)!important;}}",
+    "#status-notice{background:#252525;border-color:#b49a65;color:#eee;}",
+    "#taixu-native-text-editor,#taixu-account-dialog{padding-top:max(12px,env(safe-area-inset-top,0px))!important;padding-right:max(12px,env(safe-area-inset-right,0px))!important;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))!important;padding-left:max(12px,env(safe-area-inset-left,0px))!important;}",
     "#taixu-safe-probe{position:fixed;inset:0;visibility:hidden;pointer-events:none;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);}"
   ].join("\n");
   doc.head.appendChild(css);
@@ -159,14 +162,12 @@ body {
     const viewX = normal && Number.isFinite(vv.offsetLeft) ? Math.max(0,vv.offsetLeft) : 0;
     const viewY = normal && Number.isFinite(vv.offsetTop) ? Math.max(0,vv.offsetTop) : 0;
     const safe = probe ? getComputedStyle(probe) : null;
-    // Intersect the visible browser area with the safe rectangle, rather than subtracting the same padding twice.
-    const x = Math.ceil(Math.max(viewX,safeInset(safe,"paddingLeft")));
-    const y = Math.ceil(Math.max(viewY,safeInset(safe,"paddingTop")));
-    const right = Math.floor(Math.min(viewX+viewW,layoutW-safeInset(safe,"paddingRight")));
-    const bottom = Math.floor(Math.min(viewY+viewH,layoutH-safeInset(safe,"paddingBottom")));
-    const width = right-x;
-    const height = bottom-y;
-    // Ignore momentary invalid sizes reported during rotation.
+    // Canvas bounds are the entire visible browser rectangle, including notch margins.
+    const x = Math.ceil(viewX);
+    const y = Math.ceil(viewY);
+    const right = Math.floor(Math.min(viewX+viewW,layoutW));
+    const bottom = Math.floor(Math.min(viewY+viewH,layoutH));
+    const width = right-x, height = bottom-y;
     if (width < 64 || height < 64) return;
     const key = [x,y,width,height].join(",");
     if (key !== lastRect) {
@@ -176,6 +177,13 @@ body {
       root.style.setProperty("--taixu-h",height+"px");
       lastRect = key;
     }
+    // Return normalized insets relative to the canvas, regardless of DPR or Godot scaling.
+    const l = Math.max(0,Math.ceil(safeInset(safe,"paddingLeft")-x));
+    const t = Math.max(0,Math.ceil(safeInset(safe,"paddingTop")-y));
+    const r = Math.max(0,Math.ceil(right-layoutW+safeInset(safe,"paddingRight")));
+    const b = Math.max(0,Math.ceil(bottom-layoutH+safeInset(safe,"paddingBottom")));
+    if (l+r<width-32 && t+b<height-32)
+      window.__taixuSafeR52 = [l/width,t/height,r/width,b/height];
     // Canvas Resize Policy=None: own CSS size AND backing buffer together.
     // Limit mobile Retina rendering to 1.5x display pixels to reduce GPU load.
     const dpr = Math.min(positive(window.devicePixelRatio,1),mobile ? 1.5 : 2);
@@ -218,12 +226,33 @@ body {
 </script>
 	<!-- TAIXU_LOADING_START -->
 <style>
-/* Only the initial Godot overlay is affected. Keep the existing loading bar. */
-#status {
+/* Decorative artwork extends into safe areas; only interactive elements are inset. */
+html body #status {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden;
+    background-color: #151515;
     background-image: linear-gradient(to bottom, transparent 55%, rgba(10, 12, 15, .72) 100%), url("index.loading.png") !important;
     background-size: cover !important;
     background-position: center center !important;
     background-repeat: no-repeat !important;
+}
+@supports (height: 100dvh) {
+    html body #status { height: 100dvh !important; }
+}
+/* Fill any exposed browser viewport edges while loading or entering credentials.
+   No background image remains behind the active 3D world. */
+html:has(body #status), body:has(#status),
+html:has(body #taixu-account-dialog), body:has(#taixu-account-dialog) {
+    background: #151515 url("index.loading.png") center center / cover no-repeat !important;
 }
 /* Original title artwork, upper center of the loading landscape only. */
 #status::before {
@@ -250,14 +279,16 @@ body {
     display: none !important;
 }
 #status-progress {
+    left: env(safe-area-inset-left, 0px) !important;
+    right: env(safe-area-inset-right, 0px) !important;
     bottom: max(10%, calc(env(safe-area-inset-bottom, 0px) + 35px)) !important;
     z-index: 1;
 }
 #taixu-loading-count {
     position: absolute;
     bottom: max(calc(10% - 29px), calc(env(safe-area-inset-bottom, 0px) + 6px));
-    left: 0;
-    right: 0;
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
     display: none;
     text-align: center;
     color: #fff;
@@ -277,23 +308,26 @@ body {
         if (!overlay || !progress || document.getElementById("taixu-loading-count")) return;
         const label = document.createElement("div");
         label.id = "taixu-loading-count";
-        label.textContent = "資料讀取中 (0/1000)";
+        label.textContent = "資料讀取中（正在確認資料大小…）";
         progress.insertAdjacentElement("afterend", label);
-        let displayed = 0;
         function update() {
-            // Reflect the original engine's progress, not a synthetic timer.
-            // A total of 1000 represents 100.0% of bytes reported by the engine.
+            // Godot's own loading progress attributes contain actual loaded and total bytes.
+            // 1 MB = 1,000,000 bytes. Never synthesize a fixed 1000-unit progress counter.
             const currentAttr = progress.getAttribute("value");
             const totalAttr = progress.getAttribute("max");
+            let text = "資料讀取中（正在確認資料大小…）";
+            let exact = "";
             if (currentAttr !== null && totalAttr !== null) {
                 const current = Number(currentAttr);
                 const total = Number(totalAttr);
                 if (Number.isFinite(current) && Number.isFinite(total) && total > 0 && current >= 0) {
-                    displayed = Math.max(0, Math.min(1000, Math.floor(current / total * 1000)));
+                    const percent = Math.max(0, Math.min(100, current / total * 100));
+                    text = "資料讀取中 (" + (current / 1000000).toFixed(2) + " / " + (total / 1000000).toFixed(2) + " MB) · " + percent.toFixed(1) + "%";
+                    exact = Math.round(current).toLocaleString("en-US") + " / " + Math.round(total).toLocaleString("en-US") + " Bytes";
                 }
             }
-            const text = "資料讀取中 (" + displayed + "/1000)";
             if (label.textContent !== text) label.textContent = text;
+            label.title = exact;
             const visible = getComputedStyle(progress).display !== "none";
             label.style.display = visible ? "block" : "none";
         }
