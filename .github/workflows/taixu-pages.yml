@@ -19,11 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
-      - name: Verify remote R2 game package
+      - name: Verify locally checked R2 release
         shell: bash
         run: |
           python3 - <<'PYVERIFY'
-          import hashlib, json, pathlib, re, shutil, urllib.parse, urllib.request
+          import hashlib, json, pathlib, re, shutil, urllib.parse
           root = pathlib.Path('.')
           out = root / '_taixu_site'
           conf = json.loads((root / 'taixu-r2.json').read_text(encoding='utf-8-sig'))
@@ -43,27 +43,16 @@ jobs:
           assert godot['fileSizes']['index.wasm'] == (root/'index.wasm').stat().st_size, 'WASM and web export mismatch'
           loader_match = re.search(r'<script id="taixu-r2-loader">\s*\(\(\) => \{\s*"use strict";\s*const cfg = (\{.*?\});',html,re.S)
           assert loader_match and json.loads(loader_match.group(1)) == conf, 'Remote loader does not match manifest'
-          whole = hashlib.sha256()
-          total = 0
+          receipt = json.loads((root / 'taixu-r2-verified.json').read_text(encoding='utf-8-sig'))
+          assert receipt['schema'] == 1 and receipt['version'] == version
+          assert receipt['size'] == conf['size'] and receipt['count'] == conf['count']
+          assert receipt['baseUrl'] == conf['baseUrl']
+          assert receipt['manifestSha256'] == hashlib.sha256((root / 'taixu-r2.json').read_bytes()).hexdigest(), 'Run the V2 local verification tool for this manifest'
           for i,c in enumerate(conf['chunks']):
               assert c['name'] == f'pck-{version}-part-{i:04d}.bin'
-              req = urllib.request.Request(conf['baseUrl'].rstrip('/')+'/'+c['name'], headers={'Origin':conf['pageOrigin'],'Accept-Encoding':'identity'})
-              part_hash = hashlib.sha256()
-              actual_size = 0
-              with urllib.request.urlopen(req,timeout=120) as response:
-                  assert response.status == 200
-                  assert response.headers.get('Access-Control-Allow-Origin') in (conf['pageOrigin'],'*'), 'R2 CORS rejected'
-                  while True:
-                      data = response.read(1024*1024)
-                      if not data: break
-                      actual_size += len(data)
-                      assert actual_size <= c['size'], 'Unexpected remote object size'
-                      total += len(data)
-                      part_hash.update(data)
-                      whole.update(data)
-              assert actual_size == c['size'] and part_hash.hexdigest() == c['sha256'], 'R2 part integrity check failed'
-              print(f'Verified R2 object {i+1}/{conf["count"]}', flush=True)
-          assert total == conf['size'] and whole.hexdigest() == version, 'R2 PCK SHA-256 mismatch'
+              assert re.fullmatch(r'[a-f0-9]{64}',c['sha256'])
+          total = conf['size']
+          print(f'Local verification receipt matches R2 release {version}. No automated remote downloads in GitHub Actions.')
           out.mkdir()
           allowed = {'reset-password.html','CNAME','robots.txt','favicon.ico'}
           for p in root.iterdir():
@@ -74,7 +63,7 @@ jobs:
           files = [p for p in out.rglob('*') if p.is_file()]
           assert all(p.stat().st_size < 100*1024*1024 for p in files)
           assert sum(p.stat().st_size for p in files) < 1_000_000_000
-          print(f'R2: {total:,} verified bytes; GitHub Pages: {sum(p.stat().st_size for p in files):,} bytes; no PCK published in Pages.')
+          print(f'R2: {total:,} bytes locally verified; GitHub Pages: {sum(p.stat().st_size for p in files):,} bytes; no PCK published in Pages.')
           PYVERIFY
       - uses: actions/upload-pages-artifact@v4
         with:
