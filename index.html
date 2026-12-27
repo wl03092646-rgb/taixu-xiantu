@@ -2,7 +2,7 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>太虛仙途 Web 公開版 V1.0</title>
 		<style>
 html, body, #canvas {
@@ -113,9 +113,9 @@ body {
   css.textContent = [
     "html,body{margin:0!important;padding:0!important;border:0!important;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;background:#151515;}",
     "body{position:fixed!important;inset:0!important;-webkit-tap-highlight-color:transparent;}",
-    "#canvas{position:fixed!important;inset:auto!important;left:var(--taixu-x,0px)!important;top:var(--taixu-y,0px)!important;width:var(--taixu-w,100vw)!important;height:var(--taixu-h,100vh)!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-sizing:border-box!important;}",
+    "#canvas,#status{position:fixed!important;inset:auto!important;left:var(--taixu-x,0px)!important;top:var(--taixu-y,0px)!important;width:var(--taixu-w,100vw)!important;height:var(--taixu-h,100vh)!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-sizing:border-box!important;}",
     "#canvas{display:block!important;outline:none;touch-action:none;}",
-    "@supports(height:100dvh){#canvas{height:var(--taixu-h,100dvh)!important;}}",
+    "@supports(height:100dvh){#canvas,#status{height:var(--taixu-h,100dvh)!important;}}",
     "#status-notice{background:#252525;border-color:#b49a65;color:#eee;}",
     "#taixu-native-text-editor,#taixu-account-dialog{padding-top:max(12px,env(safe-area-inset-top,0px))!important;padding-right:max(12px,env(safe-area-inset-right,0px))!important;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))!important;padding-left:max(12px,env(safe-area-inset-left,0px))!important;}",
     "#taixu-safe-probe{position:fixed;inset:0;visibility:hidden;pointer-events:none;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);}"
@@ -224,126 +224,7 @@ body {
   else { fit(); settle(); }
 })();
 </script>
-	<!-- TAIXU_LOADING_START -->
-<style>
-/* Decorative artwork extends into safe areas; only interactive elements are inset. */
-html body #status {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    max-width: none !important;
-    max-height: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    box-sizing: border-box !important;
-    overflow: hidden;
-    background-color: #151515;
-    background-image: linear-gradient(to bottom, transparent 55%, rgba(10, 12, 15, .72) 100%), url("index.loading.png") !important;
-    background-size: cover !important;
-    background-position: center center !important;
-    background-repeat: no-repeat !important;
-}
-@supports (height: 100dvh) {
-    html body #status { height: 100dvh !important; }
-}
-/* Fill any exposed browser viewport edges while loading or entering credentials.
-   No background image remains behind the active 3D world. */
-html:has(body #status), body:has(#status),
-html:has(body #taixu-account-dialog), body:has(#taixu-account-dialog) {
-    background: #151515 url("index.loading.png") center center / cover no-repeat !important;
-}
-/* Original title artwork, upper center of the loading landscape only. */
-#status::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: max(7%, calc(env(safe-area-inset-top, 0px) + 12px));
-    transform: translateX(-50%);
-    width: min(46%, 650px);
-    height: 29%;
-    background: url("index.loading.logo.png") center top / contain no-repeat;
-    filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .38));
-    pointer-events: none;
-    z-index: 1;
-}
-@media (orientation: portrait) {
-    #status::before {
-        width: 82%;
-        top: max(10%, calc(env(safe-area-inset-top, 0px) + 12px));
-        height: 28%;
-    }
-}
-#status-splash {
-    display: none !important;
-}
-#status-progress {
-    left: env(safe-area-inset-left, 0px) !important;
-    right: env(safe-area-inset-right, 0px) !important;
-    bottom: max(10%, calc(env(safe-area-inset-bottom, 0px) + 35px)) !important;
-    z-index: 1;
-}
-#taixu-loading-count {
-    position: absolute;
-    bottom: max(calc(10% - 29px), calc(env(safe-area-inset-bottom, 0px) + 6px));
-    left: env(safe-area-inset-left, 0px);
-    right: env(safe-area-inset-right, 0px);
-    display: none;
-    text-align: center;
-    color: #fff;
-    font: 500 clamp(13px, 2.2vw, 17px)/1.25 "Microsoft JhengHei", "Noto Sans TC", sans-serif;
-    text-shadow: 0 2px 5px #000, 0 1px 2px #000;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-    z-index: 1;
-}
-</style>
-<script id="taixu-loading-readout">
-(function () {
-    "use strict";
-    function install() {
-        const overlay = document.getElementById("status");
-        const progress = document.getElementById("status-progress");
-        if (!overlay || !progress || document.getElementById("taixu-loading-count")) return;
-        const label = document.createElement("div");
-        label.id = "taixu-loading-count";
-        label.textContent = "資料讀取中（正在確認資料大小…）";
-        progress.insertAdjacentElement("afterend", label);
-        function update() {
-            // Godot's own loading progress attributes contain actual loaded and total bytes.
-            // 1 MB = 1,000,000 bytes. Never synthesize a fixed 1000-unit progress counter.
-            const currentAttr = progress.getAttribute("value");
-            const totalAttr = progress.getAttribute("max");
-            let text = "資料讀取中（正在確認資料大小…）";
-            let exact = "";
-            if (currentAttr !== null && totalAttr !== null) {
-                const current = Number(currentAttr);
-                const total = Number(totalAttr);
-                if (Number.isFinite(current) && Number.isFinite(total) && total > 0 && current >= 0) {
-                    const percent = Math.max(0, Math.min(100, current / total * 100));
-                    text = "資料讀取中 (" + (current / 1000000).toFixed(2) + " / " + (total / 1000000).toFixed(2) + " MB) · " + percent.toFixed(1) + "%";
-                    exact = Math.round(current).toLocaleString("en-US") + " / " + Math.round(total).toLocaleString("en-US") + " Bytes";
-                }
-            }
-            if (label.textContent !== text) label.textContent = text;
-            label.title = exact;
-            const visible = getComputedStyle(progress).display !== "none";
-            label.style.display = visible ? "block" : "none";
-        }
-        const observer = new MutationObserver(update);
-        observer.observe(progress, { attributes: true, attributeFilter: ["value", "max", "style", "class", "hidden"] });
-        update();
-    }
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", install, { once: true });
-    } else {
-        install();
-    }
-})();
-</script>
-<!-- TAIXU_LOADING_END -->
-</head>
+	</head>
 	<body>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
@@ -359,9 +240,93 @@ html:has(body #taixu-account-dialog), body:has(#taixu-account-dialog) {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="index.js"></script>
+		<script id="taixu-r2-loader">
+(() => {
+  "use strict";
+  const cfg = {"schema":1,"baseUrl":"https://pub-2591a6dfc1814bf0b8c048ece9149799.r2.dev","pageOrigin":"https://wl03092646-rgb.github.io","version":"3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6","size":987393780,"count":15,"chunks":[{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0000.bin","size":67108864,"sha256":"d93d71ac6c3cb16e85fdc6e3223b73131e6412ee5de977f252a989ff3a32b4a0"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0001.bin","size":67108864,"sha256":"319c5822b90c01649cc22dde63db6959889eab149adc6743bff48fafb2afbd6f"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0002.bin","size":67108864,"sha256":"9fe1e09e73d30e15eb1f500fcbcf523c2ea7f8b101fecde4ff821848959143a2"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0003.bin","size":67108864,"sha256":"4f811a82efcc681a414fdcd706bd6da5817979eb14fb840f997548729ab4c693"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0004.bin","size":67108864,"sha256":"7a40fe313f7c0c97735841fa56d9ec452d8192cc765c044798f8284c7ec6db61"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0005.bin","size":67108864,"sha256":"46d38990b1b624de11dc9e01648d79d20972383678df85dc3f0371309c2ef065"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0006.bin","size":67108864,"sha256":"eb47adf246a88701e79e95ed0564981232d2111916ea8ccc673ccb51f12a8cc5"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0007.bin","size":67108864,"sha256":"35823e45ee0d4686d619531d8bb85d86b4ef78be8ca8d948ff018ece8bd8c2c9"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0008.bin","size":67108864,"sha256":"4d1bf06caadf269aea3ec1ef940c43cc6b6e78f52baf33088c49afa7776f599e"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0009.bin","size":67108864,"sha256":"be8dbabc626252e2ae7757c023a00a712b2005a4f0f8768d841a23e3ca13cbec"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0010.bin","size":67108864,"sha256":"9b9e372f594035333dae71ee434323bb9d000bd334fb405730f8e050f81bf28f"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0011.bin","size":67108864,"sha256":"37eafb3525925ed22951aeb3605e36aab87b31aab990522042b777d242206c92"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0012.bin","size":67108864,"sha256":"ece58726d0a825342a9220403a9bc417d4ee7ca9bf8bfca63322fe0f0348bd02"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0013.bin","size":67108864,"sha256":"e02bae9320f9144c2fe05e762a8418cd2458c7fc508af76b1652fc075a1cf72f"},{"name":"pck-3660a018e39a3066b3174ef7c5116eda060afdbf20d31b7b546ffdb778711ec6-part-0014.bin","size":47869684,"sha256":"dc56a0f998e47745e6d61e1875b3341791c0585946e8858b1b548cb6aaf69216"}]};
+  const originalFetch = window.fetch.bind(window);
+  const wanted = new URL("index.pck", document.baseURI);
+  const remote = new URL(cfg.baseUrl + "/");
+  const format = n => (n / 1000000).toFixed(1);
+  function showBytes(received) {
+    const status = document.getElementById("status");
+    if (!status) return;
+    let label = document.getElementById("taixu-r2-progress");
+    if (!label) {
+      label = document.createElement("div");
+      label.id = "taixu-r2-progress";
+      label.style.cssText = "position:absolute;bottom:4%;left:0;right:0;text-align:center;color:#fff;font:15px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;";
+      status.appendChild(label);
+    }
+    label.textContent = "資料讀取中 (" + format(received) + " / " + format(cfg.size) + " MB)";
+    if (received === cfg.size) label.textContent = "資料讀取完成，正在啟動遊戲…";
+  }
+  window.fetch = function(input, init) {
+    const req = input instanceof Request ? input : null;
+    const url = new URL(req ? req.url : String(input), document.baseURI);
+    const method = String((init && init.method) || (req && req.method) || "GET").toUpperCase();
+    if (url.origin !== wanted.origin || url.pathname !== wanted.pathname || method !== "GET") {
+      return originalFetch(input, init);
+    }
+    const signal = (init && init.signal) || (req && req.signal) || undefined;
+    let index = 0, reader = null, received = 0, partReceived = 0, cancelled = false, lastUI = 0;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        if (cancelled) return;
+        try {
+          for (;;) {
+            if (!reader) {
+              if (index >= cfg.chunks.length) {
+                if (received !== cfg.size) throw new Error("遊戲資料容量不符");
+                showBytes(received);
+                controller.close();
+                return;
+              }
+              const part = cfg.chunks[index];
+              const partUrl = new URL(part.name, remote);
+              const response = await originalFetch(partUrl.href, {mode:"cors",credentials:"omit",signal,cache:"default"});
+              if (!response.ok || !response.body) throw new Error("R2 遊戲資料第 " + (index+1) + " 段下載失敗：HTTP " + response.status);
+              if (cancelled) { await response.body.cancel(); return; }
+              reader = response.body.getReader();
+              partReceived = 0;
+            }
+            const chunk = await reader.read();
+            if (cancelled) return;
+            if (chunk.done) {
+              reader.releaseLock(); reader = null;
+              if (partReceived !== cfg.chunks[index].size) throw new Error("R2 遊戲資料第 " + (index+1) + " 段長度不符");
+              index++;
+              continue;
+            }
+            partReceived += chunk.value.byteLength;
+            received += chunk.value.byteLength;
+            if (partReceived > cfg.chunks[index].size || received > cfg.size) throw new Error("R2 遊戲資料長度異常");
+            const now = performance.now();
+            if (now - lastUI > 120 || received === cfg.size) { lastUI = now; showBytes(received); }
+            controller.enqueue(chunk.value);
+            return;
+          }
+        } catch (error) {
+          if (reader) { try { await reader.cancel(error); } catch (_) {} reader = null; }
+          if (!cancelled) controller.error(error);
+        }
+      },
+      async cancel(reason) {
+        cancelled = true;
+        if (reader) { try { await reader.cancel(reason); } catch (_) {} reader = null; }
+      }
+    });
+    showBytes(0);
+    return Promise.resolve(new Response(stream, {
+      status:200,
+      headers:{"Content-Type":"application/octet-stream","Content-Length":String(cfg.size)}
+    }));
+  };
+})();
+</script>
+<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":194070260,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":987393780,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
