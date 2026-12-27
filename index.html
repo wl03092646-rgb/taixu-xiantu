@@ -225,6 +225,27 @@ body {
     background-position: center center !important;
     background-repeat: no-repeat !important;
 }
+/* Original title artwork, upper center of the loading landscape only. */
+#status::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: max(7%, calc(env(safe-area-inset-top, 0px) + 12px));
+    transform: translateX(-50%);
+    width: min(46%, 650px);
+    height: 29%;
+    background: url("index.loading.logo.png") center top / contain no-repeat;
+    filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .38));
+    pointer-events: none;
+    z-index: 1;
+}
+@media (orientation: portrait) {
+    #status::before {
+        width: 82%;
+        top: max(10%, calc(env(safe-area-inset-top, 0px) + 12px));
+        height: 28%;
+    }
+}
 #status-splash {
     display: none !important;
 }
