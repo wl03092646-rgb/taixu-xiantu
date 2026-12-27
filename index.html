@@ -186,7 +186,7 @@ body {
       window.__taixuSafeR52 = [l/width,t/height,r/width,b/height];
     // Canvas Resize Policy=None: own CSS size AND backing buffer together.
     // Limit mobile Retina rendering to 1.5x display pixels to reduce GPU load.
-    const dpr = Math.min(positive(window.devicePixelRatio,1),mobile ? 1 : 2);
+    const dpr = Math.min(positive(window.devicePixelRatio,1),mobile ? 2 : 2);
     const bw = Math.max(1,Math.round(width*dpr));
     const bh = Math.max(1,Math.round(height*dpr));
     if (canvas.width !== bw) canvas.width = bw;
