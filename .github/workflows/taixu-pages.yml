@@ -1,73 +1,51 @@
-name: Taixu Pages
+name: Sword River Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: taixu-pages
+  group: sword-river-pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Verify and unpack Sword River v40
+        run: |
+          set -eu
+          curl --fail --retry 2 --max-time 180 https://pub-2591a6dfc1814bf0b8c048ece9149799.r2.dev/SwordRiver-Site40.zip -o release.zip
+          echo 'a14eae16750eef0c6e87e4282bbc34b174b22d10add0d30485f03446c53dd0f0  release.zip' | sha256sum --check
+          unzip -q release.zip -d site
+          test -s site/index.pck && test -s site/index.wasm
+          grep -q 'startRiver' site/index.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+  retire-legacy:
+    needs: publish
+    if: github.event.before == '36944a36359f56a6485b2a6caa9817b16160d945'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/configure-pages@v5
-      - name: Verify locally checked R2 release
-        shell: bash
+      - name: Remove retired Taixu distribution files from main
         run: |
-          python3 - <<'PYVERIFY'
-          import hashlib, json, pathlib, re, shutil, urllib.parse
-          root = pathlib.Path('.')
-          out = root / '_taixu_site'
-          conf = json.loads((root / 'taixu-r2.json').read_text(encoding='utf-8-sig'))
-          assert conf['schema'] == 1
-          base = urllib.parse.urlsplit(conf['baseUrl'])
-          assert base.scheme == 'https' and base.netloc and not base.username and not base.password and not base.query and not base.fragment and base.path in ('','/')
-          version = conf['version']
-          assert re.fullmatch(r'[a-f0-9]{64}',version)
-          assert conf['count'] == len(conf['chunks']) > 0
-          assert all(0 < int(c['size']) <= 64 * 1024 * 1024 for c in conf['chunks'])
-          assert sum(int(c['size']) for c in conf['chunks']) == int(conf['size'])
-          html = (root / 'index.html').read_text(encoding='utf-8-sig')
-          config_match = re.search(r'const\s+GODOT_CONFIG\s*=\s*(\{.*?\})\s*;',html,re.S)
-          assert config_match, 'Missing Godot export config'
-          godot = json.loads(config_match.group(1))
-          assert godot['fileSizes']['index.pck'] == conf['size'], 'PCK and web export mismatch'
-          assert godot['fileSizes']['index.wasm'] == (root/'index.wasm').stat().st_size, 'WASM and web export mismatch'
-          loader_match = re.search(r'<script id="taixu-r2-loader">\s*\(\(\) => \{\s*"use strict";\s*const cfg = (\{.*?\});',html,re.S)
-          assert loader_match and json.loads(loader_match.group(1)) == conf, 'Remote loader does not match manifest'
-          receipt = json.loads((root / 'taixu-r2-verified.json').read_text(encoding='utf-8-sig'))
-          assert receipt['schema'] == 1 and receipt['version'] == version
-          assert receipt['size'] == conf['size'] and receipt['count'] == conf['count']
-          assert receipt['baseUrl'] == conf['baseUrl']
-          assert receipt['manifestSha256'] == hashlib.sha256((root / 'taixu-r2.json').read_bytes()).hexdigest(), 'Run the V2 local verification tool for this manifest'
-          for i,c in enumerate(conf['chunks']):
-              assert c['name'] == f'pck-{version}-part-{i:04d}.bin'
-              assert re.fullmatch(r'[a-f0-9]{64}',c['sha256'])
-          total = conf['size']
-          print(f'Local verification receipt matches R2 release {version}. No automated remote downloads in GitHub Actions.')
-          out.mkdir()
-          allowed = {'reset-password.html','CNAME','robots.txt','favicon.ico'}
-          for p in root.iterdir():
-              if p.is_file() and (p.name.startswith('index.') or p.name in allowed) and p.name != 'index.pck' and not p.name.startswith('index.pck.'):
-                  shutil.copy2(p,out/p.name)
-          for name in ('index.html','index.js','index.wasm'):
-              assert (out/name).is_file(), f'Missing game entry: {name}'
-          files = [p for p in out.rglob('*') if p.is_file()]
-          assert all(p.stat().st_size < 100*1024*1024 for p in files)
-          assert sum(p.stat().st_size for p in files) < 1_000_000_000
-          print(f'R2: {total:,} bytes locally verified; GitHub Pages: {sum(p.stat().st_size for p in files):,} bytes; no PCK published in Pages.')
-          PYVERIFY
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: _taixu_site
-      - name: Publish game
-        id: deployment
-        uses: actions/deploy-pages@v4
+          git rm --ignore-unmatch -- R60_操作說明.txt Taixu_Loading_Apply.cmd Taixu_Loading_Apply_V2.cmd Taixu_Loading_Apply_V3.cmd Taixu_R60_Brand_Only.cmd Taixu_Web_PCK_Split.cmd Taixu_Web_PCK_Split_V2.cmd Taixu_Web_R2_Deploy_V1.cmd Taixu_Web_R2_Deploy_V2.cmd Taixu_Web_R2_Deploy_V3_R60.cmd index.apple-touch-icon.png index.audio.position.worklet.js index.audio.worklet.js index.html index.icon.png index.js index.loading.logo.png index.loading.png index.png index.taixu-icon-180.png index.taixu-icon-192.png index.taixu-icon-512.png index.taixu-logo.png index.taixu.webmanifest index.wasm reset-password.html taixu-r2-verified.json taixu-r2.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Retire legacy Taixu game files after Sword River launch'
+          git push origin HEAD:main
